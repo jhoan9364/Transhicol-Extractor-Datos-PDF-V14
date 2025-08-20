@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Extractor de Datos de Órdenes de Servicio PDF</title>
+    <!-- Tailwind CSS para un diseño moderno y responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter, para una tipografía limpia -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Librería PDF.js de Mozilla para leer archivos PDF en el navegador -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* Color de fondo base (slate-50) */
+        }
+        .dark body {
+            background-color: #0f172a; /* Color de fondo oscuro (slate-900) */
+        }
+        /* Estilos para el spinner de carga */
+        .loader {
+            border: 4px solid #e2e8f0; /* slate-200 */
+            border-radius: 50%;
+            border-top: 4px solid #3b82f6; /* blue-500 */
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        .dark .loader {
+            border-color: #334155; /* slate-700 */
+            border-top-color: #60a5fa; /* blue-400 */
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 min-h-screen flex items-center justify-center p-4 transition-colors duration-300">
+
+    <div class="w-full max-w-screen-2xl mx-auto bg-white dark:bg-slate-800/50 backdrop-blur-sm rounded-2xl shadow-xl border border-slate-200/80 dark:border-slate-700/80 p-6 md:p-8">
+        
+        <!-- Encabezado de la Aplicación -->
+        <div class="mb-8 text-center">
+            <!-- Logo de la Empresa -->
+            <img src="https://i.postimg.cc/VNSN6KgD/LOGO-OK.png" alt="Logo de Transhicol" class="h-16 mx-auto mb-4">
+            <h1 class="text-3xl font-bold text-slate-900 dark:text-white">Extractor de Datos de PDF</h1>
+            <p class="text-slate-500 dark:text-slate-400 mt-2">Cargue una o más órdenes de servicio para procesar la información.</p>
+        </div>
+
+        <!-- Panel de Control: Carga de Archivo y Acciones -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8 p-6 bg-slate-100/80 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700">
+            <div class="md:col-span-1 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">1. Cargar Órdenes de Servicio (PDF)</label>
+                    <div class="flex items-center space-x-3">
+                        <!-- Se añade 'multiple' para permitir la selección de varios archivos -->
+                        <input type="file" id="pdf-upload" accept="application/pdf" class="hidden" multiple>
+                        <label for="pdf-upload" class="inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200 font-bold py-2.5 px-4 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 cursor-pointer">
+                            <svg class="w-5 h-5 mr-2 -ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            Seleccionar Órdenes
+                        </label>
+                        <span id="file-name-display" class="text-sm text-slate-500 dark:text-slate-400 truncate">Ningún archivo seleccionado</span>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">2. Cargar Base de Datos (PDF Opcional)</label>
+                    <div class="flex items-center space-x-3">
+                        <input type="file" id="db-pdf-upload" accept="application/pdf" class="hidden">
+                        <label for="db-pdf-upload" class="inline-flex items-center justify-center bg-white hover:bg-slate-50 text-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-200 font-bold py-2.5 px-4 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 cursor-pointer">
+                           <svg class="w-5 h-5 mr-2 -ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7l8-4 8 4M12 15v4"></path></svg>
+                            Seleccionar Base de Datos
+                        </label>
+                        <span id="db-file-name-display" class="text-sm text-slate-500 dark:text-slate-400 truncate">Ninguna base de datos cargada</span>
+                    </div>
+                </div>
+            </div>
+            <div class="md:col-span-1 flex flex-col justify-between space-y-4">
+                <!-- Sección de Búsqueda Manual -->
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">3. Búsqueda Manual por Guía</label>
+                    <div class="flex items-center space-x-2">
+                        <input type="text" id="manual-search-input" placeholder="Ingrese llave de guía..." class="w-full px-3 py-2 bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded-lg text-sm shadow-sm placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500">
+                        <button id="manual-search-btn" class="inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 px-4 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 dark:focus:ring-offset-slate-800">
+                            <svg class="w-5 h-5 mr-2 -ml-1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 100 11 5.5 5.5 0 000-11zM2 9a7 7 0 1112.452 4.391l3.328 3.329a.75.75 0 11-1.06 1.06l-3.329-3.328A7 7 0 012 9z" clip-rule="evenodd" /></svg>
+                            Buscar
+                        </button>
+                    </div>
+                </div>
+                <!-- Botones de Acción -->
+                <div class="flex flex-col space-y-3">
+                    <button id="process-btn" class="w-full flex items-center justify-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 dark:focus:ring-offset-slate-800">
+                        <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        Procesar Órdenes Cargadas
+                    </button>
+                    <div class="flex space-x-3">
+                        <button id="reset-all-btn" class="w-full flex items-center justify-center bg-slate-500 hover:bg-slate-600 text-white font-bold py-2.5 px-4 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-500 dark:focus:ring-offset-slate-800">
+                            <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            Limpiar Todo
+                        </button>
+                        <button id="reset-db-btn" class="w-full flex items-center justify-center bg-red-600 hover:bg-red-700 text-white font-bold py-2.5 px-4 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 dark:focus:ring-offset-slate-800">
+                           <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            Limpiar BD
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Área de Resultados -->
+        <div id="results-area" class="mt-6">
+            <div id="orden-servicio-container" class="mb-4 text-center hidden"></div>
+            <div id="status-message" class="text-center p-4 text-slate-500 dark:text-slate-400">Esperando archivos para procesar...</div>
+            <div id="loader" class="hidden mx-auto loader"></div>
+            <div id="results-table"></div>
+            <div id="total-container" class="mt-4 text-right hidden"></div>
+            <div id="export-container" class="mt-6 text-center hidden">
+                <button id="export-btn" class="inline-flex items-center justify-center bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg shadow-md hover:shadow-lg transition-all transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 dark:focus:ring-offset-slate-800">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Exportar a CSV
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.11.338/pdf.worker.min.js`;
+
+        // Elementos del DOM
+        const pdfUpload = document.getElementById('pdf-upload');
+        const dbPdfUpload = document.getElementById('db-pdf-upload');
+        const processBtn = document.getElementById('process-btn');
+        const resetAllBtn = document.getElementById('reset-all-btn');
+        const resetDbBtn = document.getElementById('reset-db-btn');
+        const manualSearchInput = document.getElementById('manual-search-input');
+        const manualSearchBtn = document.getElementById('manual-search-btn');
+        const statusMessage = document.getElementById('status-message');
+        const loader = document.getElementById('loader');
+        const resultsTableContainer = document.getElementById('results-table');
+        const totalContainer = document.getElementById('total-container');
+        const ordenServicioContainer = document.getElementById('orden-servicio-container');
+        const exportContainer = document.getElementById('export-container');
+        const exportBtn = document.getElementById('export-btn');
+        const fileNameDisplay = document.getElementById('file-name-display');
+        const dbFileNameDisplay = document.getElementById('db-file-name-display');
+
+        // Almacenamiento de datos en memoria
+        let serviceOrdersData = [];
+        let databaseEntries = [];
+        let currentlyDisplayedData = [];
+
+        // Event Listeners
+        pdfUpload.addEventListener('change', () => {
+            const numFiles = pdfUpload.files.length;
+            if (numFiles > 0) {
+                fileNameDisplay.textContent = `${numFiles} archivo(s) seleccionado(s)`;
+            } else {
+                fileNameDisplay.textContent = 'Ningún archivo seleccionado';
+            }
+        });
+
+        dbPdfUpload.addEventListener('change', async () => {
+            if (dbPdfUpload.files.length > 0) {
+                dbFileNameDisplay.textContent = dbPdfUpload.files[0].name;
+                await processDatabase(dbPdfUpload.files[0]);
+            } else {
+                dbFileNameDisplay.textContent = 'Ninguna base de datos cargada';
+                databaseEntries = [];
+            }
+        });
+        
+        processBtn.addEventListener('click', async () => {
+            const files = pdfUpload.files;
+            if (files.length === 0) {
+                updateStatus('Por favor, seleccione una o más Órdenes de Servicio.', 'error');
+                return;
+            }
+            
+            // Limpiar datos y UI antes de procesar
+            serviceOrdersData = [];
+            currentlyDisplayedData = [];
+            resetUiElements();
+            loader.classList.remove('hidden');
+            updateStatus(`Procesando ${files.length} Orden(es) de Servicio...`, 'loading');
+            
+            const processingPromises = Array.from(files).map(file => {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = async (e) => {
+                        try {
+                            const typedarray = new Uint8Array(e.target.result);
+                            const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                            let fullText = '';
+                            for (let i = 1; i <= pdf.numPages; i++) {
+                                const page = await pdf.getPage(i);
+                                const textContent = await page.getTextContent();
+                                fullText += textContent.items.map(item => item.str).join(' ') + '\n';
+                            }
+                            // Pasamos el texto y el nombre del archivo para asociar los datos
+                            parseText(fullText, file.name);
+                            resolve();
+                        } catch (error) {
+                            console.error(`Error procesando ${file.name}:`, error);
+                            reject(new Error(`Error en ${file.name}`));
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                });
+            });
+
+            try {
+                await Promise.all(processingPromises);
+                loader.classList.add('hidden');
+                
+                // Lógica condicional: si es solo 1 archivo, mostrar resultados. Si son más, esperar búsqueda.
+                if (files.length === 1) {
+                    currentlyDisplayedData = [...serviceOrdersData];
+                    const ordenServicioNum = serviceOrdersData[0]?.ordenServicioNum || 'Desconocida';
+                    displayResults(`Resultados para Orden: ${ordenServicioNum}`, currentlyDisplayedData);
+                    updateStatus(`Proceso completado. Se encontraron ${currentlyDisplayedData.length} registros.`, 'success');
+                } else {
+                    updateStatus(`Proceso completado. Se han cargado los datos de ${files.length} archivo(s). Ahora puede usar la búsqueda manual.`, 'success');
+                }
+
+            } catch (error) {
+                loader.classList.add('hidden');
+                updateStatus('Ocurrió un error al procesar uno o más archivos. Verifique la consola.', 'error');
+            }
+        });
+
+        manualSearchBtn.addEventListener('click', () => {
+            const searchValue = manualSearchInput.value.trim();
+            if (!searchValue) {
+                updateStatus('Por favor, ingrese una llave de guía para buscar.', 'error');
+                return;
+            }
+
+            let searchResult = [];
+            let searchSource = '';
+
+            // Prioridad 1: Buscar en la base de datos si está cargada.
+            if (databaseEntries.length > 0) {
+                searchResult = databaseEntries.filter(entry =>
+                    entry.guide.includes(searchValue) // Busca el texto en la línea completa de la guía.
+                );
+                searchSource = 'la Base de Datos';
+
+                if (searchResult.length > 0) {
+                    const dataToDisplay = searchResult.map(dbEntry => ({
+                        ordenServicioNum: 'N/A (Búsqueda BD)',
+                        guia: searchValue, // Muestra el término buscado como la guía.
+                        placa: dbEntry.plate,
+                        manifiesto: dbEntry.manifiesto,
+                        rutaDB: dbEntry.route,
+                        rutaOS: 'N/A',
+                        barrilesNum: 0,
+                        galones: 0,
+                        fecha: 'N/A',
+                        valorCanceladoNum: 0,
+                        calculoNum: 0
+                    }));
+                    currentlyDisplayedData = dataToDisplay;
+                    resetUiElements();
+                    displayResults(`Resultados de ${searchSource} para "${searchValue}"`, dataToDisplay);
+                    updateStatus(`Se encontraron ${dataToDisplay.length} coincidencias en ${searchSource}.`, 'success');
+                    return; // Termina la ejecución si se encontraron resultados en la BD.
+                }
+            }
+
+            // Prioridad 2: Si no hay resultados en la BD o no está cargada, buscar en las órdenes de servicio.
+            if (serviceOrdersData.length > 0) {
+                searchResult = serviceOrdersData.filter(entry =>
+                    entry.guia.toLowerCase().includes(searchValue.toLowerCase())
+                );
+                searchSource = 'las Órdenes de Servicio';
+
+                if (searchResult.length > 0) {
+                    currentlyDisplayedData = searchResult;
+                    resetUiElements();
+                    displayResults(`Resultados de ${searchSource} para "${searchValue}"`, searchResult);
+                    updateStatus(`Se encontraron ${searchResult.length} coincidencias en ${searchSource}.`, 'success');
+                    return; // Termina la ejecución si se encontraron resultados en las OS.
+                }
+            }
+
+            // Si no se encontraron resultados en ninguna fuente.
+            resetUiElements();
+            updateStatus(`No se encontraron coincidencias para "${searchValue}" en las fuentes de datos cargadas.`, 'error');
+        });
+
+        resetAllBtn.addEventListener('click', () => {
+            pdfUpload.value = ''; 
+            fileNameDisplay.textContent = 'Ningún archivo seleccionado';
+            manualSearchInput.value = '';
+            serviceOrdersData = [];
+            currentlyDisplayedData = [];
+            resetUiElements();
+            updateStatus('Resultados y órdenes cargadas han sido limpiados.');
+        });
+        
+        resetDbBtn.addEventListener('click', () => {
+            dbPdfUpload.value = '';
+            dbFileNameDisplay.textContent = 'Ninguna base de datos cargada';
+            databaseEntries = [];
+            updateStatus('Base de datos limpiada. Por favor, cargue una nueva si es necesario.', 'info');
+        });
+
+        // Funciones de Lógica
+        function resetUiElements() {
+            resultsTableContainer.innerHTML = '';
+            totalContainer.innerHTML = '';
+            ordenServicioContainer.innerHTML = '';
+            totalContainer.classList.add('hidden');
+            ordenServicioContainer.classList.add('hidden');
+            exportContainer.classList.add('hidden');
+            loader.classList.add('hidden');
+        }
+
+        async function processDatabase(file) {
+            databaseEntries = [];
+            updateStatus('Procesando base de datos...', 'loading');
+            try {
+                const reader = new FileReader();
+                const promise = new Promise((resolve, reject) => {
+                    reader.onload = async (e) => {
+                        try {
+                            const typedarray = new Uint8Array(e.target.result);
+                            const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                            
+                            for (let i = 1; i <= pdf.numPages; i++) {
+                                const page = await pdf.getPage(i);
+                                const textContent = await page.getTextContent();
+                                
+                                const linesMap = new Map();
+                                for (const item of textContent.items) {
+                                    const y = Math.round(item.transform[5]);
+                                    if (!linesMap.has(y)) linesMap.set(y, []);
+                                    linesMap.get(y).push(item);
+                                }
+
+                                const sortedLines = Array.from(linesMap.entries()).sort((a, b) => b[0] - a[0]);
+                                const lines = sortedLines.map(([y, items]) => 
+                                    items.sort((a, b) => a.transform[4] - b.transform[4]).map(i => i.str).join(' ')
+                                );
+
+                                const plateRegex = /[A-Z]{3}\d{3}/;
+                                const clients = [
+                                    'FRONTERA ENERGY COLOMBIA CORP SUCURSAL COLOMBIA', 'FRONTERA ENERGY COLOMBIA CO', 'PETROLEOS COLOMBIANOS S.A', 
+                                    'C.I. TRAFIGURA PETROLEUM COLOI', 'COLOMBIA ENERGY DEVELOPMENT CO', 'COLOMBIA ENERGY DEVELOPMENT', 
+                                    'PETROWORKS SAS', 'BP LATIN AMERICA LLC - SUCURSAL', 'TOP DRILLING COMPANY SUCURSA', 
+                                    'C.I. CONQUERS WORLD TRADE S.A.', 'C.I. GARU INVERSIONES SAS', 'GOAM 1 C.I S.A.S', 
+                                    'CEINFER SAS', 'COMERCIALIZADORA INTERNACION', 'TP INDICO CUSIANA'
+                                ];
+                                
+                                lines.forEach(line => {
+                                    const normalizedLine = line.replace(/\s+/g, ' ').trim();
+                                    const plateMatch = normalizedLine.match(plateRegex);
+                                    if (plateMatch) {
+                                        const plate = plateMatch[0];
+                                        const plateIndex = normalizedLine.indexOf(plate);
+                                        
+                                        const afterPlateText = normalizedLine.substring(plateIndex + plate.length).trim();
+                                        
+                                        let route = 'N/A';
+                                        let manifiesto = 'N/A';
+                                        let clientName = '';
+                                        let clientIndex = -1;
+                                        let clientEndIndex = -1;
+
+                                        for (const client of clients) {
+                                            const index = afterPlateText.indexOf(client);
+                                            if (index !== -1) {
+                                                clientName = client;
+                                                clientIndex = index;
+                                                clientEndIndex = index + client.length;
+                                                break;
+                                            }
+                                        }
+
+                                        if (clientIndex !== -1) {
+                                            route = afterPlateText.substring(0, clientIndex).trim();
+                                            const afterClientText = afterPlateText.substring(clientEndIndex).trim();
+                                            const manifestoMatch = afterClientText.match(/\b\d{5}\b/);
+                                            if (manifestoMatch) {
+                                                manifiesto = manifestoMatch[0];
+                                            }
+                                        }
+
+                                        databaseEntries.push({
+                                            plate: plate,
+                                            guide: normalizedLine,
+                                            route: route || 'N/A',
+                                            manifiesto: manifiesto
+                                        });
+                                    }
+                                });
+                            }
+                            resolve();
+                        } catch (err) {
+                            reject(err);
+                        }
+                    };
+                    reader.readAsArrayBuffer(file);
+                });
+                await promise;
+                updateStatus(`Base de datos procesada. Se encontraron ${databaseEntries.length} registros.`, 'success');
+            } catch (error) {
+                updateStatus('Error al procesar la base de datos.', 'error');
+                console.error("Error processing database PDF:", error);
+            }
+        }
+
+        function parseText(text, fileName) {
+            const ordenServicioRegex = /Orden de Servicio\s+(\d+)/;
+            const ordenMatch = text.match(ordenServicioRegex);
+            const ordenServicioNum = ordenMatch ? ordenMatch[1] : fileName.replace('.pdf', '');
+
+            const tableRegex = /(\d+[,.]\d+)\.GSV\/(\w+)\/.*? (RT\d+)\s+(\d{2}\.\d{2}\.\d{4})\s+([\d\.]+)/g;
+            let match;
+            while ((match = tableRegex.exec(text)) !== null) {
+                const barrilesStr = match[1].replace(',', '.');
+                const guia = match[2];
+                const rutaOS = match[3];
+                const fecha = match[4];
+                const valorStr = match[5].replace(/\./g, '');
+                const barrilesNum = parseFloat(barrilesStr);
+                const valorCanceladoNum = parseFloat(valorStr);
+
+                if (!isNaN(barrilesNum) && !isNaN(valorCanceladoNum)) {
+                    const galones = barrilesNum * 42;
+                    const valorGalon = galones > 0 ? valorCanceladoNum / galones : 0;
+                    const valorGalonRedondeado = Math.round(valorGalon);
+                    
+                    const sourceKey = guia.slice(0, -2).slice(-5);
+                    const candidates = databaseEntries.filter(entry => entry.guide.includes(sourceKey));
+                    
+                    let bestMatch = null;
+                    if (candidates.length === 1) {
+                        bestMatch = candidates[0];
+                    } else if (candidates.length > 1) {
+                        const extendedKey = guia.slice(0, -2).slice(-8); 
+                        const perfectMatch = candidates.find(entry => {
+                            const numericParts = (entry.guide.match(/\d+/g) || []).join('');
+                            return numericParts.includes(extendedKey);
+                        });
+                        bestMatch = perfectMatch || candidates[0];
+                    }
+
+                    const plate = bestMatch ? bestMatch.plate : 'N/A';
+                    const routeFromDB = bestMatch ? bestMatch.route : 'N/A';
+                    const manifiesto = bestMatch ? bestMatch.manifiesto : 'N/A';
+
+                    serviceOrdersData.push({
+                        ordenServicioNum: ordenServicioNum,
+                        guia: guia,
+                        barrilesNum: barrilesNum,
+                        galones: galones,
+                        rutaOS: rutaOS,
+                        fecha: fecha,
+                        valorCanceladoNum: valorCanceladoNum,
+                        calculoNum: valorGalonRedondeado,
+                        placa: plate,
+                        manifiesto: manifiesto,
+                        rutaDB: routeFromDB
+                    });
+                }
+            }
+        }
+
+        function displayResults(title, dataToDisplay) {
+            ordenServicioContainer.innerHTML = `<p class="text-lg font-semibold text-slate-700 dark:text-slate-300">${title}</p>`;
+            ordenServicioContainer.classList.remove('hidden');
+
+            let tableHTML = `
+                <div class="rounded-lg border border-slate-200 dark:border-slate-700 overflow-x-auto">
+                    <table class="min-w-full w-full text-sm text-left text-slate-500 dark:text-slate-400">
+                        <thead class="text-xs text-slate-700 uppercase bg-slate-100 dark:bg-slate-700 dark:text-slate-300">
+                            <tr>
+                                <th scope="col" class="px-3 md:px-6 py-3">Orden de Servicio</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">No. Guía</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Placa</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Manifiesto</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Ruta (BD)</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Ruta (OS)</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Barriles</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Galones</th>
+                                <th scope="col" class="px-3 md:px-6 py-3">Fecha</th>
+                                <th scope="col" class="px-3 md:px-6 py-3 text-right">Valor Cancelado</th>
+                                <th scope="col" class="px-3 md:px-6 py-3 text-right">VALOR GALÓN</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+            dataToDisplay.forEach((row, index) => {
+                const rowClass = index % 2 === 0 ? 'bg-white dark:bg-slate-800' : 'bg-slate-50 dark:bg-slate-800/50';
+                tableHTML += `
+                    <tr class="${rowClass} border-b border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-slate-700/50 transition-colors">
+                        <td class="px-3 md:px-6 py-4 font-bold text-slate-800 dark:text-white">${row.ordenServicioNum}</td>
+                        <td class="px-3 md:px-6 py-4 font-medium text-slate-900 dark:text-white whitespace-nowrap">${row.guia}</td>
+                        <td class="px-3 md:px-6 py-4 font-semibold text-slate-600 dark:text-slate-300">${row.placa}</td>
+                        <td class="px-3 md:px-6 py-4 font-semibold text-slate-600 dark:text-slate-300">${row.manifiesto}</td>
+                        <td class="px-3 md:px-6 py-4 text-slate-600 dark:text-slate-300">${row.rutaDB}</td>
+                        <td class="px-3 md:px-6 py-4">${row.rutaOS}</td>
+                        <td class="px-3 md:px-6 py-4">${row.barrilesNum > 0 ? row.barrilesNum.toFixed(2) : 'N/A'}</td>
+                        <td class="px-3 md:px-6 py-4">${row.galones > 0 ? row.galones.toFixed(2) : 'N/A'}</td>
+                        <td class="px-3 md:px-6 py-4">${row.fecha}</td>
+                        <td class="px-3 md:px-6 py-4 text-right font-mono">${row.valorCanceladoNum > 0 ? '$ ' + row.valorCanceladoNum.toLocaleString('es-CO') : 'N/A'}</td>
+                        <td class="px-3 md:px-6 py-4 text-right font-mono font-bold text-blue-600 dark:text-blue-400">${row.calculoNum > 0 ? '$ ' + row.calculoNum.toLocaleString('es-CO') : 'N/A'}</td>
+                    </tr>
+                `;
+            });
+            tableHTML += `</tbody></table></div>`;
+            resultsTableContainer.innerHTML = tableHTML;
+
+            const totalValorCancelado = dataToDisplay.reduce((sum, row) => sum + row.valorCanceladoNum, 0);
+            if (totalValorCancelado > 0) {
+                totalContainer.innerHTML = `<div class="bg-slate-100 dark:bg-slate-700/50 p-4 rounded-lg inline-block"><p class="text-lg font-bold text-slate-800 dark:text-slate-200 pr-2">Total Valor Cancelado (en resultados): <span class="font-mono text-blue-600 dark:text-blue-400">$ ${totalValorCancelado.toLocaleString('es-CO')}</span></p></div>`;
+                totalContainer.classList.remove('hidden');
+            }
+            if (dataToDisplay.length > 0) {
+                exportContainer.classList.remove('hidden');
+            }
+        }
+
+        function updateStatus(message, type = 'info') {
+            statusMessage.textContent = message;
+            statusMessage.classList.remove('text-red-500', 'text-green-500', 'text-slate-500', 'dark:text-red-400', 'dark:text-green-400', 'dark:text-slate-400');
+            switch (type) {
+                case 'error': statusMessage.classList.add('text-red-500', 'dark:text-red-400'); break;
+                case 'success': statusMessage.classList.add('text-green-500', 'dark:text-green-400'); break;
+                default: statusMessage.classList.add('text-slate-500', 'dark:text-slate-400'); break;
+            }
+        }
+
+        exportBtn.addEventListener('click', () => {
+            if (currentlyDisplayedData.length === 0) return;
+            const headers = ["Orden de Servicio", "Numero de Guia", "Placa", "Manifiesto", "Ruta (BD)", "Ruta (OS)", "Barriles", "Galones", "Fecha", "Valor Cancelado", "VALOR GALON"];
+            const csvContent = [
+                headers.join(','),
+                ...currentlyDisplayedData.map(row => [
+                    row.ordenServicioNum,
+                    `"${row.guia}"`,
+                    row.placa,
+                    row.manifiesto,
+                    `"${row.rutaDB}"`,
+                    row.rutaOS,
+                    row.barrilesNum > 0 ? row.barrilesNum.toFixed(2).replace('.',',') : '',
+                    row.galones > 0 ? row.galones.toFixed(2).replace('.',',') : '',
+                    row.fecha,
+                    row.valorCanceladoNum,
+                    row.calculoNum
+                ].join(','))
+            ].join('\n');
+            const blob = new Blob([`\uFEFF${csvContent}`], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(blob);
+            const fileName = `busqueda_${manualSearchInput.value.trim().replace(/\s+/g, '_') || 'export'}_extraido.csv`;
+            link.setAttribute('download', fileName);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+    </script>
+</body>
+</html>
